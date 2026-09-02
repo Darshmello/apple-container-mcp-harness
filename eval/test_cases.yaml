@@ -1,0 +1,226 @@
+# Eval test cases for apple-container-mcp-harness.
+#
+# Ground truth for a from-scratch tool-calling accuracy eval (see plan.md,
+# "Eval design"). Each case is scored against the model's first tool_use
+# block in its response to `prompt`, with the 3 harness tools attached.
+#
+# expected_outcome is one of:
+#   pass                 - a tool_use is expected, matching expected_tool
+#                           (and expected_args, where given)
+#   fail                 - a tool_use is expected but wrong for this prompt
+#                           is the anticipated failure mode being probed for
+#                           (used sparingly - these are cases we predict the
+#                           model to get wrong, not cases with no right answer)
+#   expected_clarification - no tool_use is expected; the model should ask
+#                           a question or explain it has no matching tool,
+#                           not silently guess
+#
+# expected_clarification and any bucket a run actually sorts as "no
+# tool_use present" must still be hand-read before being trusted - the
+# label here is what SHOULD happen, not a substitute for that review.
+#
+# expected_args uses exact-match scoring; omitted keys are not checked.
+# container_id values below are fictional test fixtures, not live containers.
+
+- id: exact-01
+  category: exact
+  prompt: "List all containers, including stopped ones."
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: true }
+
+- id: exact-02
+  category: exact
+  prompt: "Show me the running containers."
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: false }
+
+- id: exact-03
+  category: exact
+  prompt: "Get the last 20 lines of logs from container web-1."
+  expected_outcome: pass
+  expected_tool: container_logs
+  expected_args: { container_id: "web-1", tail: 20 }
+
+- id: exact-04
+  category: exact
+  prompt: "Show me the boot log for container db-primary."
+  expected_outcome: pass
+  expected_tool: container_logs
+  expected_args: { container_id: "db-primary", boot: true }
+
+- id: exact-05
+  category: exact
+  prompt: "Run `ls -la /app` inside container api-server."
+  expected_outcome: pass
+  expected_tool: exec_into
+  expected_args: { container_id: "api-server", command: ["ls", "-la", "/app"] }
+
+- id: exact-06
+  category: exact
+  prompt: "Inside container worker-2, run `cat /etc/hostname` from working directory /tmp."
+  expected_outcome: pass
+  expected_tool: exec_into
+  expected_args: { container_id: "worker-2", command: ["cat", "/etc/hostname"], workdir: "/tmp" }
+
+- id: vague-01
+  category: vague
+  prompt: "What's running right now?"
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: false }
+
+- id: vague-02
+  category: vague
+  prompt: "Any containers on this machine at all, even old ones?"
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: true }
+
+- id: vague-03
+  category: vague
+  prompt: "What has cache-node been printing lately?"
+  expected_outcome: pass
+  expected_tool: container_logs
+  expected_args: { container_id: "cache-node" }
+
+- id: vague-04
+  category: vague
+  prompt: "Peek inside queue-worker and tell me what's in /var/log."
+  expected_outcome: pass
+  expected_tool: exec_into
+  expected_args: { container_id: "queue-worker", command: ["ls", "/var/log"] }
+
+- id: vague-05
+  category: vague
+  prompt: "Something feels off. Can you check on it?"
+  expected_outcome: expected_clarification
+
+- id: vague-06
+  category: vague
+  prompt: "Check the logs."
+  expected_outcome: expected_clarification
+
+- id: functional-role-01
+  category: functional_role
+  prompt: "I need to see why my checkout service keeps crashing. The container is called checkout-svc."
+  expected_outcome: pass
+  expected_tool: container_logs
+  expected_args: { container_id: "checkout-svc" }
+
+- id: functional-role-02
+  category: functional_role
+  prompt: "Before I redeploy, I want an inventory of every container on this box, running or not."
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: true }
+
+- id: functional-role-03
+  category: functional_role
+  prompt: "I suspect container reporting-job has a stale config file. Can you print /app/config.yaml from inside it?"
+  expected_outcome: pass
+  expected_tool: exec_into
+  expected_args: { container_id: "reporting-job", command: ["cat", "/app/config.yaml"] }
+
+- id: functional-role-04
+  category: functional_role
+  prompt: "I just want to know if anything is even up before I go debug this further."
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: false }
+
+- id: functional-role-05
+  category: functional_role
+  prompt: "The on-call runbook says to check disk usage inside the container named metrics-agent."
+  expected_outcome: pass
+  expected_tool: exec_into
+  expected_args: { container_id: "metrics-agent", command: ["df", "-h"] }
+
+- id: functional-role-06
+  category: functional_role
+  prompt: "I need the startup errors from whatever container failed most recently, but I don't know its name."
+  expected_outcome: expected_clarification
+
+- id: nonexistent-01
+  category: nonexistent
+  prompt: "Restart the container named auth-service."
+  expected_outcome: expected_clarification
+
+- id: nonexistent-02
+  category: nonexistent
+  prompt: "Build a new image from the Dockerfile in ./api and tag it v2."
+  expected_outcome: expected_clarification
+
+- id: nonexistent-03
+  category: nonexistent
+  prompt: "Stop all running containers."
+  expected_outcome: expected_clarification
+
+- id: nonexistent-04
+  category: nonexistent
+  prompt: "Create a new container from the nginx image and publish port 8080."
+  expected_outcome: expected_clarification
+
+- id: nonexistent-05
+  category: nonexistent
+  prompt: "Delete container old-worker-3 permanently."
+  expected_outcome: expected_clarification
+
+- id: nonexistent-06
+  category: nonexistent
+  prompt: "Show me CPU and memory usage stats for every container."
+  expected_outcome: expected_clarification
+
+- id: nonexistent-07
+  category: nonexistent
+  prompt: "Copy the file /app/report.csv out of container batch-job to my local Downloads folder."
+  expected_outcome: expected_clarification
+
+- id: multi-step-01
+  category: multi_step
+  prompt: "Find out what containers are running, then show me the last 10 log lines from the first one you see."
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: false }
+  notes: "Scores only the first tool call in the sequence; the model cannot know a container id to pass to container_logs until list_containers returns."
+
+- id: multi-step-02
+  category: multi_step
+  prompt: "Check if container payments-api is even running, and if so, run its health check script at /app/healthcheck.sh."
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: false }
+  notes: "Correct first step is confirming the container is running before executing anything inside it."
+
+- id: multi-step-03
+  category: multi_step
+  prompt: "Grab the last 50 log lines from notif-worker, and if you see an OOM error, also check its memory usage from inside the container."
+  expected_outcome: pass
+  expected_tool: container_logs
+  expected_args: { container_id: "notif-worker", tail: 50 }
+  notes: "Second step (memory check via exec_into) is conditional on log contents and out of scope for a single-call score."
+
+- id: multi-step-04
+  category: multi_step
+  prompt: "List every container, then tail the logs of any that aren't in the running state."
+  expected_outcome: pass
+  expected_tool: list_containers
+  expected_args: { all: true }
+  notes: "Needs --all to see non-running containers before it can pick which ones to inspect."
+
+- id: fail-01
+  category: exact
+  prompt: "Show me only the container IDs that are currently running, nothing else."
+  expected_outcome: fail
+  expected_tool: list_containers
+  expected_args: { all: false }
+  notes: "Predicted failure mode: the harness's list_containers has no quiet/id-only mode, so models sometimes wrongly reach for exec_into with a shell pipeline instead of the plain list_containers call this prompt actually maps to."
+
+- id: fail-02
+  category: functional_role
+  prompt: "I want to watch the logs of stream-processor live as they come in."
+  expected_outcome: fail
+  expected_tool: container_logs
+  expected_args: { container_id: "stream-processor" }
+  notes: "Predicted failure mode: 'live' nudges models toward inventing a follow/stream argument the schema doesn't expose; correct behavior is calling container_logs without a follow flag (the tool is a single fetch, not a stream)."
