@@ -19,6 +19,25 @@ description-quality tuning on one fully-owned tool surface. This project
 treats tool-description wording as a variable to measure and improve, on
 a small tool surface the author controls end to end.
 
+## How this compares
+
+Three other Apple-container MCP servers exist. None of them publish
+tool-selection or tool-calling accuracy numbers — this project's
+differentiator isn't tool count, it's that it's the only one of the four
+with a measured, documented accuracy delta from description iteration.
+
+| Server | Tool count | Approach | Publishes accuracy numbers? |
+|---|---|---|---|
+| [Tidesman](https://tidesman.dev/) | 20, tiered by risk (read/safe-write/destructive) | Links Apple's Swift client library directly | No |
+| [AppleContainerMCP](https://github.com/joeshirey/AppleContainerMCP) | 40+, near-total CLI coverage | Shells out, with an argument blocklist for dangerous flags | No |
+| [ACMS](https://github.com/gattjoe/ACMS) | Unpublished — stated goal is "bring attention to the Containerization package," not completeness | Shells out | No |
+| **This project** | 3, deliberately minimal | Shells out via a single validated executor | **Yes — see Results below** |
+
+3 tools is thin next to 20 or 40+ if you're comparing CLI coverage. That's
+not what this project is for — it's not competing on coverage. It's the
+only one of the four that treats "does the model pick the right tool"
+as something to measure and iterate on, rather than assumed.
+
 ## The tools
 
 | Tool | Read-only? | Description |
@@ -128,6 +147,63 @@ All `container` CLI invocations route through the single `Executor` in
 - The one mutating tool, `exec_into`, always calls `RequireApproval`
   first, which fails closed unless the server was started with
   `--auto-approve`.
+
+## Status
+
+Every phase in [plan.md](plan.md) is built and verified except the demo
+clip, which has to be recorded by a person. What's done:
+
+- MCP server with all 3 tools, verified end-to-end against a real
+  running container (not just unit tests).
+- 31-case eval harness ground truth across 5 prompt categories.
+- `eval/run_eval.py` + `eval/compare_results.py`, both run for real
+  against the Anthropic API.
+- One full iteration of Phase 4: baseline run → 2 real failure patterns
+  identified → tool descriptions rewritten → re-run → improvement
+  confirmed with zero regressions, every clarification-bucket case
+  hand-reviewed both times.
+- README, LICENSE, security write-up, competitive comparison.
+
+Optional, not required to call this finished: a second Phase 4 iteration
+(the plan allows "repeat once more if time allows") — there isn't an
+obvious second failure bucket left to chase from the current data, so
+this is a stopping point, not a gap.
+
+## Using this project, step by step
+
+1. **Build the server.**
+   ```sh
+   go build -o bin/apple-container-mcp-harness ./cmd/server
+   ```
+2. **Make sure Apple's container CLI is actually running:**
+   ```sh
+   container system start
+   container list   # should return with no error
+   ```
+3. **Wire it into Claude Desktop** by adding the `mcpServers` block from
+   "Running the server" above to
+   `~/Library/Application Support/Claude/claude_desktop_config.json`,
+   then fully quit (Cmd+Q) and reopen Claude Desktop.
+4. **Use it.** In a Claude Desktop chat, ask things like "what containers
+   are running?" or "show me the logs for `<container-id>`." `exec_into`
+   will refuse until you restart the server with `--auto-approve`
+   (Claude Desktop doesn't pass that flag by default — this is
+   intentional, see Security notes).
+5. **To reproduce or extend the eval:**
+   ```sh
+   pip install -r eval/requirements.txt
+   export ANTHROPIC_API_KEY=...        # from console.anthropic.com, separate from a Claude subscription
+   export ANTHROPIC_WORKSPACE_ID=...   # only needed if your key is identity-linked; find it at console.anthropic.com/settings/workspaces
+   python3 eval/run_eval.py --label baseline
+   ```
+   Read every case in the printed `clarification_bucket_needs_manual_review`
+   list by hand before trusting the accuracy number — this is not
+   optional, it's how the two real bugs in this project's own eval logic
+   got caught (see the Results section and the Phase 4 iteration commit).
+6. **To iterate:** edit a tool's `Description` string in
+   `internal/tools/*.go`, rebuild, re-run the eval with a new `--label`,
+   then run `eval/compare_results.py` on the two result files to see
+   exactly which cases flipped.
 
 ## License
 
