@@ -24,6 +24,7 @@ Thumbs.db
 
 # Build artifacts
 apple-container-mcp-harness
+/server
 
 # Env
 .env
