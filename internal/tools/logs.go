@@ -20,7 +20,10 @@ type ContainerLogsArgs struct {
 func RegisterContainerLogs(server *mcp.Server, ex *exec.Executor) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "container_logs",
-		Description: "Fetch logs from a container by ID or name. Read-only.",
+		Description: "Fetch logs from a container by ID or name. Read-only. Call this directly whenever the " +
+			"user names a specific container and wants to see its output, errors, or why it's behaving a " +
+			"certain way — do not call list_containers first to confirm the container exists; if the ID is " +
+			"wrong, the error message will say so.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args ContainerLogsArgs) (*mcp.CallToolResult, any, error) {
 		if err := exec.ValidateContainerID(args.ContainerID); err != nil {
 			return &mcp.CallToolResult{

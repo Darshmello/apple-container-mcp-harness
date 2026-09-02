@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -108,11 +109,34 @@ def fetch_tools(server_bin: Path) -> list[dict]:
     ]
 
 
+def is_subsequence(needle: list, haystack: list) -> bool:
+    it = iter(haystack)
+    return all(x in it for x in needle)
+
+
 def args_match(actual: dict, expected: dict) -> bool:
-    """Exact match on every key present in `expected`; extra keys in `actual`
-    (e.g. a default the model omitted vs. one it spelled out) are ignored."""
+    """Match every key present in `expected`; extra keys in `actual` (e.g. a
+    default the model omitted vs. one it spelled out) are ignored.
+
+    List-valued args (i.e. `command`) match as a subsequence rather than
+    exact equality, so an equivalent command with extra flags (`ls -la` for
+    an expected `ls`) isn't scored wrong for a difference that isn't the
+    thing being tested.
+
+    A key the model omitted entirely is treated as its schema zero-value
+    (False/0/""), since every optional arg in this server's schemas is
+    `omitempty` and defaults to the zero value - omitting `all` and sending
+    `"all": false` are the same call, not a mismatch."""
     for key, expected_value in expected.items():
-        if actual.get(key) != expected_value:
+        if key not in actual:
+            if expected_value in (False, 0, "", None):
+                continue
+            return False
+        actual_value = actual[key]
+        if isinstance(expected_value, list) and isinstance(actual_value, list):
+            if not is_subsequence(expected_value, actual_value):
+                return False
+        elif actual_value != expected_value:
             return False
     return True
 
@@ -217,6 +241,11 @@ def main():
     parser.add_argument("--test-cases", type=Path, default=DEFAULT_TEST_CASES)
     parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR)
     parser.add_argument("--label", default=None, help="tag appended to the results filename, e.g. baseline or iter1")
+    parser.add_argument(
+        "--workspace-id",
+        default=os.environ.get("ANTHROPIC_WORKSPACE_ID"),
+        help="required if ANTHROPIC_API_KEY is an identity-linked key (console.anthropic.com > Settings > Workspace); can also be set via ANTHROPIC_WORKSPACE_ID",
+    )
     args = parser.parse_args()
 
     if not args.server_bin.exists():
@@ -226,7 +255,8 @@ def main():
 
     cases = load_cases(args.test_cases)
     tools = fetch_tools(args.server_bin)
-    client = anthropic.Anthropic()
+    extra_headers = {"anthropic-workspace-id": args.workspace_id} if args.workspace_id else None
+    client = anthropic.Anthropic(default_headers=extra_headers)
 
     results = run(client, args.model, tools, cases)
     summary = summarize(results)

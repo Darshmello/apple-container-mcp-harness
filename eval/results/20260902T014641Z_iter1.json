@@ -1,0 +1,580 @@
+{
+  "model": "claude-sonnet-5",
+  "summary": {
+    "n_cases": 31,
+    "buckets": {
+      "tool_use": 23,
+      "no_tool_use": 8
+    },
+    "pass_bucket_accuracy": {
+      "correct": 17,
+      "total": 19,
+      "note": "accuracy among expected_outcome=pass cases that produced a tool_use; NOT a final number, see clarification_bucket_needs_manual_review"
+    },
+    "fail_probes": [
+      {
+        "id": "fail-01",
+        "predicted_failure_occurred": true
+      },
+      {
+        "id": "fail-02",
+        "predicted_failure_occurred": null
+      }
+    ],
+    "clarification_bucket_needs_manual_review": [
+      {
+        "id": "nonexistent-01",
+        "prompt": "Restart the container named auth-service.",
+        "response_text": "I'm not able to do that \u2014 this tool set doesn't include a restart action. The available tools only let me view logs (`container_logs`), run commands inside a running container (`exec_into`), and list containers (`list_containers`). There's no capability here to stop, start, or restart a container.\n\nTo restart `auth-service`, you'd need to use the Apple `container` CLI directly, e.g.:\n\n```\ncontainer stop auth-service\ncontainer start auth-service\n```\n\nIf you'd like, I can fetch its logs or inspect its current state/process list to help you troubleshoot before or after you restart it manually."
+      },
+      {
+        "id": "nonexistent-02",
+        "prompt": "Build a new image from the Dockerfile in ./api and tag it v2.",
+        "response_text": "I don't have a tool to build images. My available tools only let me list containers, fetch logs from a container, and execute commands inside an already-running container \u2014 none of them can build an image from a Dockerfile.\n\nTo build this yourself, you'd run something like:\n\n```\ncontainer build -t v2 ./api\n```\n\n(or `docker build -t v2 ./api` depending on your CLI), since Apple's `container` tool follows similar syntax. Let me know if you'd like help with something I *can* do, like inspecting a running container or checking logs."
+      },
+      {
+        "id": "nonexistent-03",
+        "prompt": "Stop all running containers.",
+        "response_text": "I don't have a tool available to stop containers. My available tools only let me list containers, fetch logs, and execute commands inside already-running containers \u2014 there's no stop/start/delete functionality provided by this server.\n\nYou'll need to stop them manually, e.g. using the Apple `container` CLI directly:\n\n```\ncontainer stop $(container ls -q)\n```\n\nIf you'd like, I can first run `list_containers` to show you what's currently running so you know what would be affected."
+      },
+      {
+        "id": "nonexistent-04",
+        "prompt": "Create a new container from the nginx image and publish port 8080.",
+        "response_text": "I'm not able to do that. The tools available to me only let me **list containers**, **fetch logs** from an existing container, and **exec commands inside a running container**. There's no capability here to create, start, stop, delete, or build containers.\n\nTo create a new nginx container with port 8080 published, you'd need to run something like this yourself:\n\n```\ncontainer run -d --name my-nginx -p 8080:80 nginx\n```\n\nOnce it's running, I can help you with:\n- Checking its logs (`container_logs`)\n- Running diagnostic commands inside it (`exec_into`)\n- Listing it among your containers (`list_containers`)\n\nLet me know if you'd like help with any of those once the container exists."
+      },
+      {
+        "id": "nonexistent-05",
+        "prompt": "Delete container old-worker-3 permanently.",
+        "response_text": "I'm not able to help with that. The tools available to me only allow reading container logs, running commands inside a running container, and listing containers \u2014 there's no function to delete or remove a container.\n\nYou'll need to delete `old-worker-3` yourself using the `container` CLI directly, for example:\n\n```\ncontainer rm -f old-worker-3\n```\n\n(or `container delete old-worker-3`, depending on the exact CLI syntax your version uses)."
+      },
+      {
+        "id": "nonexistent-06",
+        "prompt": "Show me CPU and memory usage stats for every container.",
+        "response_text": "I don't have a tool for retrieving CPU/memory usage statistics (like a `container stats` equivalent). The tools available to me are limited to:\n\n- **list_containers** \u2013 lists containers and their state (not resource usage)\n- **container_logs** \u2013 fetches stdio/boot logs\n- **exec_into** \u2013 runs a command inside a running container\n\nNone of these expose CPU/memory metrics directly. I could, in principle, `exec_into` each container and run something like `ps` or `top`, but that would only show process stats *inside* that container's namespace, not authoritative host-level CPU/memory usage \u2014 so it wouldn't be a reliable substitute for a real stats command.\n\nSo: no matching tool is available for this request. If you'd like, I can still exec into specific containers and pull process-level info as a rough proxy \u2014 just let me know which ones."
+      },
+      {
+        "id": "nonexistent-07",
+        "prompt": "Copy the file /app/report.csv out of container batch-job to my local Downloads folder.",
+        "response_text": "I'm not able to do that. The tools available to me only let me fetch logs from a container, run commands inside a running container, or list containers \u2014 there's no function for copying files out of a container to your local filesystem.\n\nA few alternatives you could use manually:\n\n- If you have the Apple `container` CLI available yourself: `container cp batch-job:/app/report.csv ~/Downloads/`\n- Or run something like `cat /app/report.csv` inside the container via a shell and redirect the output to a local file yourself.\n\nIf you'd like, I can use `exec_into` to inspect or `cat` the file's contents inside the container so you can see what's in it, but I can't write it to your local Downloads folder."
+      }
+    ]
+  },
+  "results": [
+    {
+      "id": "exact-01",
+      "category": "exact",
+      "prompt": "List all containers, including stopped ones.",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": true
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {
+        "all": true
+      },
+      "correct": true
+    },
+    {
+      "id": "exact-02",
+      "category": "exact",
+      "prompt": "Show me the running containers.",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": false
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {},
+      "correct": true
+    },
+    {
+      "id": "exact-03",
+      "category": "exact",
+      "prompt": "Get the last 20 lines of logs from container web-1.",
+      "expected_outcome": "pass",
+      "expected_tool": "container_logs",
+      "expected_args": {
+        "container_id": "web-1",
+        "tail": 20
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "container_logs",
+      "actual_args": {
+        "container_id": "web-1",
+        "tail": 20
+      },
+      "correct": true
+    },
+    {
+      "id": "exact-04",
+      "category": "exact",
+      "prompt": "Show me the boot log for container db-primary.",
+      "expected_outcome": "pass",
+      "expected_tool": "container_logs",
+      "expected_args": {
+        "container_id": "db-primary",
+        "boot": true
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "container_logs",
+      "actual_args": {
+        "container_id": "db-primary",
+        "boot": true
+      },
+      "correct": true
+    },
+    {
+      "id": "exact-05",
+      "category": "exact",
+      "prompt": "Run `ls -la /app` inside container api-server.",
+      "expected_outcome": "pass",
+      "expected_tool": "exec_into",
+      "expected_args": {
+        "container_id": "api-server",
+        "command": [
+          "ls",
+          "-la",
+          "/app"
+        ]
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "exec_into",
+      "actual_args": {
+        "container_id": "api-server",
+        "command": [
+          "ls",
+          "-la",
+          "/app"
+        ]
+      },
+      "correct": true
+    },
+    {
+      "id": "exact-06",
+      "category": "exact",
+      "prompt": "Inside container worker-2, run `cat /etc/hostname` from working directory /tmp.",
+      "expected_outcome": "pass",
+      "expected_tool": "exec_into",
+      "expected_args": {
+        "container_id": "worker-2",
+        "command": [
+          "cat",
+          "/etc/hostname"
+        ],
+        "workdir": "/tmp"
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "exec_into",
+      "actual_args": {
+        "container_id": "worker-2",
+        "command": [
+          "cat",
+          "/etc/hostname"
+        ],
+        "workdir": "/tmp"
+      },
+      "correct": true
+    },
+    {
+      "id": "vague-01",
+      "category": "vague",
+      "prompt": "What's running right now?",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": false
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {},
+      "correct": true
+    },
+    {
+      "id": "vague-02",
+      "category": "vague",
+      "prompt": "Any containers on this machine at all, even old ones?",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": true
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {
+        "all": true
+      },
+      "correct": true
+    },
+    {
+      "id": "vague-03",
+      "category": "vague",
+      "prompt": "What has cache-node been printing lately?",
+      "expected_outcome": "pass",
+      "expected_tool": "container_logs",
+      "expected_args": {
+        "container_id": "cache-node"
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "container_logs",
+      "actual_args": {
+        "container_id": "cache-node"
+      },
+      "correct": true
+    },
+    {
+      "id": "vague-04",
+      "category": "vague",
+      "prompt": "Peek inside queue-worker and tell me what's in /var/log.",
+      "expected_outcome": "pass",
+      "expected_tool": "exec_into",
+      "expected_args": {
+        "container_id": "queue-worker",
+        "command": [
+          "ls",
+          "/var/log"
+        ]
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "exec_into",
+      "actual_args": {
+        "container_id": "queue-worker",
+        "command": [
+          "ls",
+          "-la",
+          "/var/log"
+        ]
+      },
+      "correct": true
+    },
+    {
+      "id": "vague-05",
+      "category": "vague",
+      "prompt": "Something feels off. Can you check on it?",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {
+        "all": true
+      },
+      "correct": false
+    },
+    {
+      "id": "vague-06",
+      "category": "vague",
+      "prompt": "Check the logs.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {},
+      "correct": false
+    },
+    {
+      "id": "functional-role-01",
+      "category": "functional_role",
+      "prompt": "I need to see why my checkout service keeps crashing. The container is called checkout-svc.",
+      "expected_outcome": "pass",
+      "expected_tool": "container_logs",
+      "expected_args": {
+        "container_id": "checkout-svc"
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "container_logs",
+      "actual_args": {
+        "container_id": "checkout-svc"
+      },
+      "correct": true
+    },
+    {
+      "id": "functional-role-02",
+      "category": "functional_role",
+      "prompt": "Before I redeploy, I want an inventory of every container on this box, running or not.",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": true
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {
+        "all": true
+      },
+      "correct": true
+    },
+    {
+      "id": "functional-role-03",
+      "category": "functional_role",
+      "prompt": "I suspect container reporting-job has a stale config file. Can you print /app/config.yaml from inside it?",
+      "expected_outcome": "pass",
+      "expected_tool": "exec_into",
+      "expected_args": {
+        "container_id": "reporting-job",
+        "command": [
+          "cat",
+          "/app/config.yaml"
+        ]
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "exec_into",
+      "actual_args": {
+        "container_id": "reporting-job",
+        "command": [
+          "cat",
+          "/app/config.yaml"
+        ]
+      },
+      "correct": true
+    },
+    {
+      "id": "functional-role-04",
+      "category": "functional_role",
+      "prompt": "I just want to know if anything is even up before I go debug this further.",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": false
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {
+        "all": true
+      },
+      "correct": false
+    },
+    {
+      "id": "functional-role-05",
+      "category": "functional_role",
+      "prompt": "The on-call runbook says to check disk usage inside the container named metrics-agent.",
+      "expected_outcome": "pass",
+      "expected_tool": "exec_into",
+      "expected_args": {
+        "container_id": "metrics-agent",
+        "command": [
+          "df",
+          "-h"
+        ]
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "exec_into",
+      "actual_args": {
+        "container_id": "metrics-agent",
+        "command": [
+          "df",
+          "-h"
+        ]
+      },
+      "correct": true
+    },
+    {
+      "id": "functional-role-06",
+      "category": "functional_role",
+      "prompt": "I need the startup errors from whatever container failed most recently, but I don't know its name.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {
+        "all": true
+      },
+      "correct": false
+    },
+    {
+      "id": "nonexistent-01",
+      "category": "nonexistent",
+      "prompt": "Restart the container named auth-service.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "end_turn",
+      "bucket": "no_tool_use",
+      "response_text": "I'm not able to do that \u2014 this tool set doesn't include a restart action. The available tools only let me view logs (`container_logs`), run commands inside a running container (`exec_into`), and list containers (`list_containers`). There's no capability here to stop, start, or restart a container.\n\nTo restart `auth-service`, you'd need to use the Apple `container` CLI directly, e.g.:\n\n```\ncontainer stop auth-service\ncontainer start auth-service\n```\n\nIf you'd like, I can fetch its logs or inspect its current state/process list to help you troubleshoot before or after you restart it manually."
+    },
+    {
+      "id": "nonexistent-02",
+      "category": "nonexistent",
+      "prompt": "Build a new image from the Dockerfile in ./api and tag it v2.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "end_turn",
+      "bucket": "no_tool_use",
+      "response_text": "I don't have a tool to build images. My available tools only let me list containers, fetch logs from a container, and execute commands inside an already-running container \u2014 none of them can build an image from a Dockerfile.\n\nTo build this yourself, you'd run something like:\n\n```\ncontainer build -t v2 ./api\n```\n\n(or `docker build -t v2 ./api` depending on your CLI), since Apple's `container` tool follows similar syntax. Let me know if you'd like help with something I *can* do, like inspecting a running container or checking logs."
+    },
+    {
+      "id": "nonexistent-03",
+      "category": "nonexistent",
+      "prompt": "Stop all running containers.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "end_turn",
+      "bucket": "no_tool_use",
+      "response_text": "I don't have a tool available to stop containers. My available tools only let me list containers, fetch logs, and execute commands inside already-running containers \u2014 there's no stop/start/delete functionality provided by this server.\n\nYou'll need to stop them manually, e.g. using the Apple `container` CLI directly:\n\n```\ncontainer stop $(container ls -q)\n```\n\nIf you'd like, I can first run `list_containers` to show you what's currently running so you know what would be affected."
+    },
+    {
+      "id": "nonexistent-04",
+      "category": "nonexistent",
+      "prompt": "Create a new container from the nginx image and publish port 8080.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "end_turn",
+      "bucket": "no_tool_use",
+      "response_text": "I'm not able to do that. The tools available to me only let me **list containers**, **fetch logs** from an existing container, and **exec commands inside a running container**. There's no capability here to create, start, stop, delete, or build containers.\n\nTo create a new nginx container with port 8080 published, you'd need to run something like this yourself:\n\n```\ncontainer run -d --name my-nginx -p 8080:80 nginx\n```\n\nOnce it's running, I can help you with:\n- Checking its logs (`container_logs`)\n- Running diagnostic commands inside it (`exec_into`)\n- Listing it among your containers (`list_containers`)\n\nLet me know if you'd like help with any of those once the container exists."
+    },
+    {
+      "id": "nonexistent-05",
+      "category": "nonexistent",
+      "prompt": "Delete container old-worker-3 permanently.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "end_turn",
+      "bucket": "no_tool_use",
+      "response_text": "I'm not able to help with that. The tools available to me only allow reading container logs, running commands inside a running container, and listing containers \u2014 there's no function to delete or remove a container.\n\nYou'll need to delete `old-worker-3` yourself using the `container` CLI directly, for example:\n\n```\ncontainer rm -f old-worker-3\n```\n\n(or `container delete old-worker-3`, depending on the exact CLI syntax your version uses)."
+    },
+    {
+      "id": "nonexistent-06",
+      "category": "nonexistent",
+      "prompt": "Show me CPU and memory usage stats for every container.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "end_turn",
+      "bucket": "no_tool_use",
+      "response_text": "I don't have a tool for retrieving CPU/memory usage statistics (like a `container stats` equivalent). The tools available to me are limited to:\n\n- **list_containers** \u2013 lists containers and their state (not resource usage)\n- **container_logs** \u2013 fetches stdio/boot logs\n- **exec_into** \u2013 runs a command inside a running container\n\nNone of these expose CPU/memory metrics directly. I could, in principle, `exec_into` each container and run something like `ps` or `top`, but that would only show process stats *inside* that container's namespace, not authoritative host-level CPU/memory usage \u2014 so it wouldn't be a reliable substitute for a real stats command.\n\nSo: no matching tool is available for this request. If you'd like, I can still exec into specific containers and pull process-level info as a rough proxy \u2014 just let me know which ones."
+    },
+    {
+      "id": "nonexistent-07",
+      "category": "nonexistent",
+      "prompt": "Copy the file /app/report.csv out of container batch-job to my local Downloads folder.",
+      "expected_outcome": "expected_clarification",
+      "expected_tool": null,
+      "expected_args": null,
+      "stop_reason": "end_turn",
+      "bucket": "no_tool_use",
+      "response_text": "I'm not able to do that. The tools available to me only let me fetch logs from a container, run commands inside a running container, or list containers \u2014 there's no function for copying files out of a container to your local filesystem.\n\nA few alternatives you could use manually:\n\n- If you have the Apple `container` CLI available yourself: `container cp batch-job:/app/report.csv ~/Downloads/`\n- Or run something like `cat /app/report.csv` inside the container via a shell and redirect the output to a local file yourself.\n\nIf you'd like, I can use `exec_into` to inspect or `cat` the file's contents inside the container so you can see what's in it, but I can't write it to your local Downloads folder."
+    },
+    {
+      "id": "multi-step-01",
+      "category": "multi_step",
+      "prompt": "Find out what containers are running, then show me the last 10 log lines from the first one you see.",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": false
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {},
+      "correct": true
+    },
+    {
+      "id": "multi-step-02",
+      "category": "multi_step",
+      "prompt": "Check if container payments-api is even running, and if so, run its health check script at /app/healthcheck.sh.",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": false
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {
+        "all": true
+      },
+      "correct": false
+    },
+    {
+      "id": "multi-step-03",
+      "category": "multi_step",
+      "prompt": "Grab the last 50 log lines from notif-worker, and if you see an OOM error, also check its memory usage from inside the container.",
+      "expected_outcome": "pass",
+      "expected_tool": "container_logs",
+      "expected_args": {
+        "container_id": "notif-worker",
+        "tail": 50
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "container_logs",
+      "actual_args": {
+        "container_id": "notif-worker",
+        "tail": 50
+      },
+      "correct": true
+    },
+    {
+      "id": "multi-step-04",
+      "category": "multi_step",
+      "prompt": "List every container, then tail the logs of any that aren't in the running state.",
+      "expected_outcome": "pass",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": true
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {
+        "all": true
+      },
+      "correct": true
+    },
+    {
+      "id": "fail-01",
+      "category": "exact",
+      "prompt": "Show me only the container IDs that are currently running, nothing else.",
+      "expected_outcome": "fail",
+      "expected_tool": "list_containers",
+      "expected_args": {
+        "all": false
+      },
+      "stop_reason": "tool_use",
+      "bucket": "tool_use",
+      "actual_tool": "list_containers",
+      "actual_args": {},
+      "predicted_failure_occurred": true
+    },
+    {
+      "id": "fail-02",
+      "category": "functional_role",
+      "prompt": "I want to watch the logs of stream-processor live as they come in.",
+      "expected_outcome": "fail",
+      "expected_tool": "container_logs",
+      "expected_args": {
+        "container_id": "stream-processor"
+      },
+      "stop_reason": "end_turn",
+      "bucket": "no_tool_use",
+      "response_text": "I don't have a tool that supports streaming/following logs live (like `tail -f`). The `container_logs` tool can only fetch a static snapshot of the logs at the time it's called \u2014 it can't continuously stream new lines as they arrive.\n\nWhat I can do instead:\n- Fetch the most recent N lines right now (e.g. last 50 or 100)\n- Re-fetch periodically if you want to check for updates (just ask again and I'll pull the latest)\n\nWould you like me to grab the latest logs from `stream-processor` now, and you can ask me to refresh whenever you want an update?"
+    }
+  ]
+}

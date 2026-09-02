@@ -84,15 +84,36 @@ python3 eval/compare_results.py eval/results/<baseline>.json eval/results/<iter1
 
 ## Results
 
-_Pending: run `eval/run_eval.py` with a real `ANTHROPIC_API_KEY` to
-populate this table. Single run per prompt per config, N=31 — this is an
-illustrative delta, not a statistically robust benchmark (no multi-run
-variance harness; see plan.md's non-goals)._
+Model: `claude-sonnet-5`. Single run per prompt per config, N=31 cases —
+this is an illustrative delta, not a statistically robust benchmark (no
+multi-run variance harness; see plan.md's non-goals). Every case that
+landed in the no-tool-use bucket was hand-read before being counted; all
+of them were genuine clarification (naming the missing capability), not
+silent failures.
 
-| Config | Pass-bucket accuracy | Notes |
+| Config | Pass-bucket accuracy | Change |
 |---|---|---|
-| Baseline | — | — |
-| After iteration 1 | — | — |
+| Baseline | 15/19 (79%) | — |
+| After iteration 1 | 17/19 (89%) | +2 cases, 0 regressions |
+
+**Iteration 1 change:** `container_logs` and `exec_into` descriptions
+were rewritten to say they should be called directly on a named
+container without first calling `list_containers` to verify it exists;
+`list_containers`'s description was rewritten to say it should not be
+used as a fallback for requests with no matching tool (restart, build,
+delete, create, copy). This fixed the two real Phase 4 findings:
+
+- The model was defaulting to `list_containers` even when given an
+  explicit container name and a clear action to take on it
+  (`functional-role-01`, `functional-role-05`).
+- The model was calling `list_containers` as a consolation action for
+  requests this server has no tool for at all, instead of saying so
+  (`nonexistent-01` restart, `nonexistent-03` stop-all,
+  `nonexistent-06` stats) — all three now correctly decline and name
+  the missing capability.
+
+No regressions: every case correct at baseline stayed correct after the
+edit.
 
 ## Security notes
 

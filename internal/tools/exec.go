@@ -19,7 +19,11 @@ type ExecIntoArgs struct {
 func RegisterExecInto(server *mcp.Server, ex *exec.Executor) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "exec_into",
-		Description: "Run a command inside a running container. Mutating: refuses unless the server was started with --auto-approve.",
+		Description: "Run a command inside a running container. Mutating: refuses unless the server was started " +
+			"with --auto-approve. Call this directly whenever the user names a specific container and asks you " +
+			"to inspect, check, or diagnose something inside it (e.g. disk usage, a config file, process list) — " +
+			"do not call list_containers first to confirm it exists. This can only run a command inside an " +
+			"already-running container; it cannot create, start, stop, delete, or build one.",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, args ExecIntoArgs) (*mcp.CallToolResult, any, error) {
 		if err := ex.RequireApproval("exec_into"); err != nil {
 			return &mcp.CallToolResult{
