@@ -15,17 +15,21 @@ coverage.out
 *.swp
 *.swo
 
+# Local Claude Code settings
+.claude/settings.local.json
+
 # OS
 .DS_Store
 Thumbs.db
 
 # Build artifacts
-core-cli
-wizard
+apple-container-mcp-harness
 
 # Env
 .env
 .env.local
 
-# Reference (do not commit)
-docs/apple-container-reference
+# Python
+__pycache__/
+*.pyc
+.venv/
