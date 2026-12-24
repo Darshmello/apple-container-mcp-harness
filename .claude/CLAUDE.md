@@ -41,9 +41,9 @@ Full plan, phases, and settled design decisions: see `plan.md`.
   harness sets `--auto-approve` to run unattended.
 - Eval harness is built from scratch against the `anthropic` Python SDK
   directly — no existing eval framework adopted.
-- Eval is single-run per prompt per config, N=25-40 cases. Documented
-  everywhere as an illustrative delta, not a statistically robust
-  result.
+- Eval runs each prompt `--runs` times (default 5), N=31 cases, and
+  reports mean ± stdev plus hallucination and destructive-refusal rates.
+  Still a small illustrative eval, not a statistically robust benchmark.
 - Third eval bucket ("clarification") is mechanically pre-sorted by
   whether the API response contains a `tool_use` block, then every case
   in that bucket is manually read and hand-labeled before any accuracy

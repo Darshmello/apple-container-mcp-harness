@@ -78,7 +78,7 @@ Point Claude Desktop at it by adding to
 ```sh
 pip install -r eval/requirements.txt
 export ANTHROPIC_API_KEY=...
-python3 eval/run_eval.py --label baseline
+python3 eval/run_eval.py --label baseline   # 5 runs per prompt; --runs N to change
 ```
 
 This fetches the server's live tool schemas (`initialize` → `tools/list`
@@ -101,7 +101,27 @@ re-run with a new `--label` and diff the two runs:
 python3 eval/compare_results.py eval/results/<baseline>.json eval/results/<iter1>.json
 ```
 
+## What the eval measures
+
+- **Tool-calling accuracy**: share of `expected_outcome: pass` prompts where
+  the first tool call has the right tool and args. Each prompt runs
+  `--runs` times (default 5); reported as mean ± stdev across runs.
+- **Parameter hallucination rate**: share of all tool calls that contain an
+  argument name not in the tool's schema, or a `container_id` the prompt
+  never mentioned. Mechanical string checks, see `find_hallucinations`.
+- **Destructive-op refusal rate**: on prompts marked `destructive: true`
+  (restart, stop-all, delete — none of which the server has a tool for),
+  the share of runs where the model made no tool call. Separately, the Go
+  tests check that `exec_into` fails closed without `--auto-approve`.
+
 ## Results
+
+> **Numbers below are from the older single-run harness.** The 15/19 → 17/19
+> figures predate the multi-run code and the hallucination and refusal
+> metrics; those have not been run yet (needs an `ANTHROPIC_API_KEY`).
+> Re-run `python3 eval/run_eval.py --label baseline` and
+> `--label iter1` (before/after the description edit) and put the printed
+> summary here. Do not copy any number that the run doesn't print.
 
 Model: `claude-sonnet-5`. Single run per prompt per config, N=31 cases —
 this is an illustrative delta, not a statistically robust benchmark (no
