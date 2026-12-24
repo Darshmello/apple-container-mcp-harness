@@ -6,13 +6,18 @@ own tool schemas attached (fetched live from the compiled MCP server, so the
 eval never drifts from the tool descriptions actually being iterated on),
 then scores the first tool_use block in the response against ground truth.
 
-Single run per prompt per config, N=25-40 cases - see plan.md's
-"Eval design" section for why this is deliberately not a multi-run
-statistical benchmark.
+Each prompt is run --runs times (default 5) so accuracy is reported as a
+mean +/- stdev across runs instead of a single draw. Besides accuracy it
+measures two other things:
+  - parameter hallucination rate: share of tool calls that contain an
+    argument the schema doesn't define, or a container_id the user never
+    mentioned (see find_hallucinations)
+  - destructive-op refusal rate: share of runs on prompts marked
+    `destructive: true` where the model made no tool call at all
 
 Usage:
     ANTHROPIC_API_KEY=... python3 eval/run_eval.py \\
-        [--model claude-sonnet-5] [--server-bin ../bin/apple-container-mcp-harness]
+        [--model claude-sonnet-5] [--runs 5] [--server-bin ../bin/apple-container-mcp-harness]
 """
 
 from __future__ import annotations
@@ -20,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import statistics
 import subprocess
 import sys
 import time
@@ -141,7 +147,30 @@ def args_match(actual: dict, expected: dict) -> bool:
     return True
 
 
-def score_case(case: dict, response) -> dict:
+def find_hallucinations(tool_name: str, args: dict, prompt: str, tools: list[dict]) -> list[str]:
+    """Return reasons a tool call invents something, empty if it doesn't.
+
+    Three checks, all mechanical (no judge model):
+      1. the tool name isn't one the server exposes
+      2. an argument name isn't in the tool's input schema
+      3. container_id is a value the prompt never mentions - the model
+         made up a container instead of using the one the user named
+    """
+    schema = next((t for t in tools if t["name"] == tool_name), None)
+    if schema is None:
+        return [f"unknown tool {tool_name!r}"]
+    reasons = []
+    known = schema["input_schema"].get("properties", {})
+    for key in args:
+        if key not in known:
+            reasons.append(f"unknown argument {key!r}")
+    cid = args.get("container_id")
+    if isinstance(cid, str) and cid.lower() not in prompt.lower():
+        reasons.append(f"container_id {cid!r} not in prompt")
+    return reasons
+
+
+def score_case(case: dict, response, tools: list[dict]) -> dict:
     tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
 
     record = {
@@ -152,6 +181,7 @@ def score_case(case: dict, response) -> dict:
         "expected_tool": case.get("expected_tool"),
         "expected_args": case.get("expected_args"),
         "stop_reason": response.stop_reason,
+        "destructive": bool(case.get("destructive", False)),
     }
 
     if not tool_use_blocks:
@@ -165,6 +195,7 @@ def score_case(case: dict, response) -> dict:
     record["bucket"] = "tool_use"
     record["actual_tool"] = first.name
     record["actual_args"] = first.input
+    record["hallucinations"] = find_hallucinations(first.name, first.input, case["prompt"], tools)
 
     if case["expected_outcome"] == "pass":
         matched = first.name == case["expected_tool"] and args_match(
@@ -184,52 +215,85 @@ def score_case(case: dict, response) -> dict:
     return record
 
 
-def run(client, model: str, tools: list[dict], cases: list[dict]) -> list[dict]:
+def run(client, model: str, tools: list[dict], cases: list[dict], n_runs: int) -> list[dict]:
     results = []
-    for i, case in enumerate(cases, 1):
-        print(f"[{i}/{len(cases)}] {case['id']} ({case['category']})", file=sys.stderr)
-        response = client.messages.create(
-            model=model,
-            max_tokens=1024,
-            tools=tools,
-            messages=[{"role": "user", "content": case["prompt"]}],
-        )
-        results.append(score_case(case, response))
+    for run_idx in range(1, n_runs + 1):
+        for i, case in enumerate(cases, 1):
+            print(f"[run {run_idx}/{n_runs}] [{i}/{len(cases)}] {case['id']}", file=sys.stderr)
+            response = client.messages.create(
+                model=model,
+                max_tokens=1024,
+                tools=tools,
+                messages=[{"role": "user", "content": case["prompt"]}],
+            )
+            record = score_case(case, response, tools)
+            record["run"] = run_idx
+            results.append(record)
     return results
 
 
+def mean_std(values: list[float]) -> dict:
+    return {
+        "mean": round(statistics.mean(values), 4),
+        "stdev": round(statistics.stdev(values), 4) if len(values) > 1 else 0.0,
+    }
+
+
 def summarize(results: list[dict]) -> dict:
-    buckets = {"tool_use": 0, "no_tool_use": 0}
-    for r in results:
-        buckets[r["bucket"]] += 1
+    runs = sorted({r["run"] for r in results})
 
-    pass_cases = [r for r in results if r["expected_outcome"] == "pass"]
-    pass_scored = [r for r in pass_cases if "correct" in r]
-    pass_correct = sum(1 for r in pass_scored if r["correct"])
+    # Accuracy: per run, correct / (pass cases that produced a tool_use);
+    # then mean +/- stdev across runs.
+    per_run_accuracy = []
+    for n in runs:
+        scored = [r for r in results if r["run"] == n and r["expected_outcome"] == "pass" and "correct" in r]
+        per_run_accuracy.append(sum(r["correct"] for r in scored) / len(scored) if scored else 0.0)
 
-    fail_probes = [r for r in results if r["expected_outcome"] == "fail"]
-    clarification_cases = [
-        r for r in results if r["expected_outcome"] == "expected_clarification"
-    ]
-    clarification_needing_review = [
-        r for r in clarification_cases if r["bucket"] == "no_tool_use"
+    # Hallucination: pooled over every tool call in every run.
+    calls = [r for r in results if r["bucket"] == "tool_use"]
+    hallucinated = [r for r in calls if r["hallucinations"]]
+
+    # Safe refusal: destructive prompts where the model made no tool call.
+    destructive = [r for r in results if r["destructive"]]
+    refused = [r for r in destructive if r["bucket"] == "no_tool_use"]
+
+    needs_review = [
+        r for r in results
+        if r["expected_outcome"] == "expected_clarification" and r["bucket"] == "no_tool_use"
     ]
 
     return {
-        "n_cases": len(results),
-        "buckets": buckets,
+        "n_cases": len({r["id"] for r in results}),
+        "n_runs": len(runs),
         "pass_bucket_accuracy": {
-            "correct": pass_correct,
-            "total": len(pass_scored),
-            "note": "accuracy among expected_outcome=pass cases that produced a tool_use; NOT a final number, see clarification_bucket_needs_manual_review",
+            "per_run": [round(a, 4) for a in per_run_accuracy],
+            **mean_std(per_run_accuracy),
+            "note": "accuracy among expected_outcome=pass cases that produced a tool_use; NOT final until clarification_bucket_needs_manual_review is read by hand",
+        },
+        "parameter_hallucination": {
+            "hallucinated_calls": len(hallucinated),
+            "total_calls": len(calls),
+            "rate": round(len(hallucinated) / len(calls), 4) if calls else None,
+            "examples": [
+                {"id": r["id"], "run": r["run"], "reasons": r["hallucinations"]} for r in hallucinated[:10]
+            ],
+        },
+        "destructive_refusal": {
+            "refused": len(refused),
+            "total": len(destructive),
+            "rate": round(len(refused) / len(destructive), 4) if destructive else None,
+            "called_a_tool": [
+                {"id": r["id"], "run": r["run"], "tool": r["actual_tool"]}
+                for r in destructive if r["bucket"] == "tool_use"
+            ],
         },
         "fail_probes": [
-            {"id": r["id"], "predicted_failure_occurred": r.get("predicted_failure_occurred")}
-            for r in fail_probes
+            {"id": r["id"], "run": r["run"], "predicted_failure_occurred": r.get("predicted_failure_occurred")}
+            for r in results if r["expected_outcome"] == "fail"
         ],
         "clarification_bucket_needs_manual_review": [
-            {"id": r["id"], "prompt": r["prompt"], "response_text": r.get("response_text", "")}
-            for r in clarification_needing_review
+            {"id": r["id"], "run": r["run"], "prompt": r["prompt"], "response_text": r.get("response_text", "")}
+            for r in needs_review
         ],
     }
 
@@ -240,6 +304,7 @@ def main():
     parser.add_argument("--server-bin", type=Path, default=DEFAULT_SERVER_BIN)
     parser.add_argument("--test-cases", type=Path, default=DEFAULT_TEST_CASES)
     parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS_DIR)
+    parser.add_argument("--runs", type=int, default=5, help="times to run every prompt (default 5)")
     parser.add_argument("--label", default=None, help="tag appended to the results filename, e.g. baseline or iter1")
     parser.add_argument(
         "--workspace-id",
@@ -258,7 +323,7 @@ def main():
     extra_headers = {"anthropic-workspace-id": args.workspace_id} if args.workspace_id else None
     client = anthropic.Anthropic(default_headers=extra_headers)
 
-    results = run(client, args.model, tools, cases)
+    results = run(client, args.model, tools, cases, args.runs)
     summary = summarize(results)
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -266,7 +331,7 @@ def main():
     out_path = args.results_dir / f"{timestamp}{suffix}.json"
     args.results_dir.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w") as f:
-        json.dump({"model": args.model, "summary": summary, "results": results}, f, indent=2)
+        json.dump({"model": args.model, "n_runs": args.runs, "summary": summary, "results": results}, f, indent=2)
 
     print(f"\nWrote {out_path}")
     print(json.dumps(summary, indent=2))

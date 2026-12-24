@@ -20,7 +20,12 @@ def load(path: Path) -> dict:
 
 
 def by_id(run: dict) -> dict:
-    return {r["id"]: r for r in run["results"]}
+    """Group records by case id. Multi-run files have several records per id;
+    single-run files (older results) have exactly one."""
+    grouped = defaultdict(list)
+    for r in run["results"]:
+        grouped[r["id"]].append(r)
+    return grouped
 
 
 def outcome_label(r: dict) -> str:
@@ -31,6 +36,21 @@ def outcome_label(r: dict) -> str:
     if "predicted_failure_occurred" in r:
         return "predicted-failure-occurred" if r["predicted_failure_occurred"] else "predicted-failure-avoided"
     return r["bucket"]
+
+
+def rate(records: list[dict]) -> float:
+    graded = [r for r in records if "correct" in r]
+    return sum(r["correct"] for r in graded) / len(graded) if graded else 0.0
+
+
+def label_for_case(records: list[dict]) -> str:
+    """Single record: its outcome. Several: the fraction of runs correct."""
+    if len(records) == 1:
+        return outcome_label(records[0])
+    graded = [r for r in records if "correct" in r]
+    if not graded:
+        return outcome_label(records[0])
+    return f"correct {sum(r['correct'] for r in graded)}/{len(records)} runs"
 
 
 def main():
@@ -50,14 +70,14 @@ def main():
         b, a = before_by_id.get(case_id), after_by_id.get(case_id)
         if b is None or a is None:
             continue
-        b_label, a_label = outcome_label(b), outcome_label(a)
+        b_label, a_label = label_for_case(b), label_for_case(a)
         if b_label == a_label:
             continue
-        changed.append((case_id, a["category"], b_label, a_label))
-        if a_label == "correct" and b_label != "correct":
-            by_category_delta[a["category"]]["improved"] += 1
-        elif b_label == "correct" and a_label != "correct":
-            by_category_delta[a["category"]]["regressed"] += 1
+        changed.append((case_id, a[0]["category"], b_label, a_label))
+        if rate(a) > rate(b):
+            by_category_delta[a[0]["category"]]["improved"] += 1
+        elif rate(a) < rate(b):
+            by_category_delta[a[0]["category"]]["regressed"] += 1
 
     print(f"before: {args.before.name} ({before.get('model')})")
     print(f"after:  {args.after.name} ({after.get('model')})\n")
